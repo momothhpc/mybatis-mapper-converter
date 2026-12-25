@@ -33,7 +33,7 @@ public final class MapperMigratorApplication {
         PrintStream console = ConsoleWindow.utf8Output();
         System.setOut(console);
         if (args.length == 0) {
-            new MainMenu(new MenuInput(System.in, console), console, SettingsStore.inUserHome()).run();
+            new MainMenu(new MenuInput(ConsoleWindow.input(), console), console, SettingsStore.inUserHome()).run();
             return;
         }
         CommandLine commandLine = new CommandLine(new MapperMigratorApplication());

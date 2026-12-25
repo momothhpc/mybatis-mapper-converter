@@ -23,6 +23,7 @@
         <picocli.version>4.7.7</picocli.version>
         <embedded-postgres.version>2.2.3</embedded-postgres.version>
         <embedded-postgres-binaries.version>18.7.0</embedded-postgres-binaries.version>
+        <jna.version>5.17.0</jna.version>
         <spotless.version>3.12.0</spotless.version>
     </properties>
 
@@ -47,6 +48,13 @@
         <dependency>
             <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
+        </dependency>
+
+        <!-- Reads accented letters typed in a Windows console, which Java cannot do on its own. -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>${jna.version}</version>
         </dependency>
 
         <!-- The converted SQL is checked by a real PostgreSQL that the tool starts itself; no external database. -->

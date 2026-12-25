@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.mssql2postgres.mapper.menu.MainMenu;
 import dev.mssql2postgres.mapper.menu.MenuInput;
 import dev.mssql2postgres.mapper.menu.SettingsStore;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +29,7 @@ class MainMenuTest {
 
     @BeforeEach
     void createProject() throws Exception {
-        project = Files.createDirectories(folder.resolve("shop app"));
+        project = Files.createDirectories(folder.resolve("Dự án shop"));
         mapper = module("orders", MAPPER);
         module(
                 "legacy",
@@ -42,7 +42,8 @@ class MainMenuTest {
     private Path module(String name, String content) throws IOException {
         Path module = Files.createDirectories(project.resolve(name));
         Files.writeString(module.resolve("pom.xml"), "<project/>");
-        return Files.writeString(module.resolve("AMapper.xml"), content);
+        return Files.writeString(
+                Files.createDirectories(module.resolve("Đơn hàng")).resolve("AMapper.xml"), content);
     }
 
     private void git(String... arguments) throws Exception {
@@ -59,8 +60,7 @@ class MainMenuTest {
     private String run(String... answers) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         PrintStream console = new PrintStream(output, true, StandardCharsets.UTF_8);
-        byte[] input = (String.join("\n", answers) + "\n").getBytes(StandardCharsets.UTF_8);
-        MenuInput menuInput = new MenuInput(new ByteArrayInputStream(input), console);
+        MenuInput menuInput = new MenuInput(new StringReader(String.join("\n", answers) + "\n"), console);
         new MainMenu(menuInput, console, new SettingsStore(folder.resolve("home"))).run();
         return output.toString(StandardCharsets.UTF_8);
     }
@@ -122,7 +122,10 @@ class MainMenuTest {
     void refusesUncommittedMappersAndGoesOn() throws IOException {
         configure();
         Files.writeString(mapper, MAPPER + "\n");
-        assertThat(run("2", "", "9", "0")).contains("chưa commit").contains("Nhập một số từ 0 đến 6.");
+        assertThat(run("2", "", "9", "0"))
+                .contains("chưa commit")
+                .contains("orders/Đơn hàng/AMapper.xml")
+                .contains("Nhập một số từ 0 đến 6.");
         assertThat(mapper).hasContent(MAPPER);
     }
 }
