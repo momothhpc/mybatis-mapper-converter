@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -66,17 +67,17 @@ public final class BranchSync {
                     + " đã có sẵn nhưng không do mục này tạo ra, nên không merge an toàn được. Chọn tên khác.");
         }
         Path repository = Path.of(working.run("rev-parse", "--show-toplevel")).normalize();
-        if (folder.startsWith(repository)) {
+        if (isInside(folder, repository)) {
             throw new IllegalStateException("Folder riêng phải nằm ngoài " + repository + ".");
         }
         Map<Path, String> worktrees = worktrees();
         for (Map.Entry<Path, String> worktree : worktrees.entrySet()) {
-            if (worktree.getValue().equals(HEADS + target) && !worktree.getKey().equals(folder)) {
+            if (worktree.getValue().equals(HEADS + target) && !isSameFolder(worktree.getKey(), folder)) {
                 throw new IllegalStateException("Nhánh " + target + " đang mở ở " + worktree.getKey()
                         + ". Chọn folder đó, hoặc chuyển nó sang nhánh khác.");
             }
         }
-        if (Files.exists(folder) && !worktrees.containsKey(folder) && !isEmptyFolder()) {
+        if (Files.exists(folder) && !isWorktree() && !isEmptyFolder()) {
             throw new IllegalStateException(folder + " đã có dữ liệu và không phải folder của mục này.");
         }
     }
@@ -97,7 +98,7 @@ public final class BranchSync {
     /** Call {@link #check()} first. A failure leaves both branches where they were. */
     public SyncResult run(Conversion conversion) throws IOException, InterruptedException {
         GitRepository converted = new GitRepository(folder);
-        boolean opened = Files.exists(folder) && worktrees().containsKey(folder);
+        boolean opened = Files.exists(folder) && isWorktree();
         if (opened) {
             if (converted
                     .attempt("rev-parse", "--quiet", "--verify", "MERGE_HEAD")
@@ -258,6 +259,42 @@ public final class BranchSync {
             }
         }
         return result;
+    }
+
+    private boolean isWorktree() throws IOException, InterruptedException {
+        for (Path worktree : worktrees().keySet()) {
+            if (isSameFolder(worktree, folder)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isInside(Path folder, Path parent) throws IOException {
+        for (Path current = folder; current != null; current = current.getParent()) {
+            if (isSameFolder(current, parent)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Compares folders and not their names: git answers with full names, while the user, or TEMP on Windows, may give a
+     * short name such as TRUONG~1, a junction or a substituted drive.
+     */
+    private static boolean isSameFolder(Path first, Path second) throws IOException {
+        if (first == null || second == null) {
+            return first == second;
+        }
+        if (Files.exists(first) && Files.exists(second)) {
+            return Files.isSameFile(first, second);
+        }
+        // A folder that does not exist has only its name, below a parent that may exist.
+        return !Files.exists(first)
+                && !Files.exists(second)
+                && Objects.equals(first.getFileName(), second.getFileName())
+                && isSameFolder(first.getParent(), second.getParent());
     }
 
     private boolean isEmptyFolder() throws IOException {

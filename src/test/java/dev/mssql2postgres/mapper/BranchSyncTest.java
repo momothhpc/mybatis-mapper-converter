@@ -2,7 +2,11 @@ package dev.mssql2postgres.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
+import com.sun.jna.Native;
+import com.sun.jna.win32.StdCallLibrary;
+import com.sun.jna.win32.W32APIOptions;
 import dev.mssql2postgres.mapper.database.DatabaseType;
 import dev.mssql2postgres.mapper.project.GitRepository;
 import dev.mssql2postgres.mapper.run.ConversionRun;
@@ -20,6 +24,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class BranchSyncTest {
@@ -184,6 +190,34 @@ class BranchSyncTest {
         save(cloned, "isnull(a, 0)", "isnull(b, 7)");
         assertThat(run().outcome()).isEqualTo(Outcome.MERGED);
         assertThat(convertedText()).contains("select a\n".strip(), "COALESCE(b, 7)");
+    }
+
+    /** On Windows TEMP and typed paths can hold short names such as TRUONG~1, while git answers with full names. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void acceptsAShortNameForTheSameFolder() throws Exception {
+        Path parent = Files.createDirectories(temporary.resolve("truong.hieu.huan"));
+        Path shortParent = shortName(parent);
+        assumeThat(shortParent).as("short names are switched off on this drive").isNotEqualTo(parent);
+        converted = parent.resolve("shop-pg");
+        run();
+        converted = shortParent.resolve("shop-pg");
+        assertThat(run().outcome()).isEqualTo(Outcome.UP_TO_DATE);
+
+        Path inside = Files.createDirectories(project.resolve("truong.hieu.huan"));
+        converted = shortName(inside).resolve("pg");
+        assertThatThrownBy(() -> sync("main")).hasMessageContaining("nằm ngoài");
+    }
+
+    private static Path shortName(Path folder) {
+        char[] buffer = new char[1024];
+        int length = Native.load("kernel32", ShortNames.class, W32APIOptions.UNICODE_OPTIONS)
+                .GetShortPathName(folder.toString(), buffer, buffer.length);
+        return Path.of(new String(buffer, 0, length));
+    }
+
+    private interface ShortNames extends StdCallLibrary {
+        int GetShortPathName(String name, char[] buffer, int length);
     }
 
     @Test
