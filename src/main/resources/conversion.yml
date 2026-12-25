@@ -1,0 +1,126 @@
+# Conversion rules that are data. Override the whole file with --config <file>.
+
+# T-SQL function -> PostgreSQL function with the same arguments.
+function-renames:
+  ISNULL: COALESCE
+  LEN: length
+  DATALENGTH: octet_length
+
+# T-SQL call without arguments -> PostgreSQL expression.
+call-replacements:
+  GETDATE: LOCALTIMESTAMP(3)
+  SYSDATETIME: LOCALTIMESTAMP(6)
+  GETUTCDATE: (CURRENT_TIMESTAMP(3) AT TIME ZONE 'UTC')
+  NEWID: gen_random_uuid()
+
+# Types in CAST, CONVERT and CREATE TABLE. Must agree with type-mapping.yml of the data tool.
+#   default-arguments: what SQL Server assumes in CAST/CONVERT when no length or precision is given.
+#   target-when-max:   used for (max).
+#   keep-arguments:    false drops the arguments, for example float(53).
+types:
+  bit: { target: boolean }
+  tinyint: { target: smallint }
+  smallint: { target: smallint }
+  int: { target: integer }
+  integer: { target: integer }
+  bigint: { target: bigint }
+  decimal: { target: decimal, default-arguments: "(18,0)" }
+  numeric: { target: numeric, default-arguments: "(18,0)" }
+  money: { target: "numeric(19,4)" }
+  float: { target: double precision, keep-arguments: false }
+  real: { target: real }
+  datetime: { target: "timestamp(3)" }
+  datetime2: { target: timestamp }
+  smalldatetime: { target: "timestamp(0)" }
+  date: { target: date }
+  time: { target: time }
+  datetimeoffset: { target: timestamptz }
+  char: { target: char, default-arguments: "(30)" }
+  nchar: { target: char, default-arguments: "(30)" }
+  varchar: { target: varchar, default-arguments: "(30)", target-when-max: text }
+  nvarchar: { target: varchar, default-arguments: "(30)", target-when-max: text }
+  text: { target: text }
+  ntext: { target: text }
+  uniqueidentifier: { target: uuid }
+  varbinary: { target: bytea, keep-arguments: false, target-when-max: bytea }
+  image: { target: bytea }
+
+# JDBC types the PostgreSQL driver rejects (setNString, getNString) or reads as large objects (getClob).
+jdbc-types:
+  NVARCHAR: VARCHAR
+  NCHAR: VARCHAR
+  LONGNVARCHAR: VARCHAR
+  NCLOB: VARCHAR
+  CLOB: VARCHAR
+  LONGVARCHAR: VARCHAR
+
+# Table hints that only tune SQL Server locking; PostgreSQL readers never block, so they are dropped.
+droppable-table-hints: [NOLOCK, READUNCOMMITTED, READCOMMITTED, ROWLOCK, PAGLOCK, INDEX, FORCESEEK, FORCESCAN]
+
+# Constructs that are only reported. "match" is a sequence of words; "(" requires a call.
+#   level CHECK:  runs on PostgreSQL but may give another result.
+#   level MANUAL: must be rewritten by hand.
+constructs:
+  - { match: "DATEADD (", level: MANUAL, advice: "Dùng cột + interval, ví dụ: ngay + n * interval '1 day'." }
+  - { match: "DATEDIFF (", level: MANUAL, advice: "DATEDIFF(day, a, b) = b::date - a::date. Đơn vị khác phải tính riêng vì SQL Server đếm số lần qua mốc, không đếm khoảng thời gian." }
+  - { match: "DATEPART (", level: MANUAL, advice: "Dùng extract(... from x). Riêng WEEK: SQL Server đếm tuần từ ngày 1/1, PostgreSQL đếm tuần ISO, kết quả khác nhau." }
+  - { match: "DATENAME (", level: MANUAL, advice: "Dùng to_char(x, ...)." }
+  - { match: "SWITCHOFFSET (", level: MANUAL, advice: "Dùng AT TIME ZONE. Mốc epoch (ms) thì dùng to_timestamp(ms / 1000.0) AT TIME ZONE '<múi giờ>'." }
+  - { match: "FORMAT (", level: MANUAL, advice: "Dùng to_char(x, mẫu)." }
+  - { match: "CHARINDEX (", level: MANUAL, advice: "Dùng strpos(chuỗi, cần_tìm); thứ tự tham số ngược lại." }
+  - { match: "PATINDEX (", level: MANUAL, advice: "Dùng regexp_instr(chuỗi, mẫu)." }
+  - { match: "STUFF (", level: MANUAL, advice: "Đi cùng FOR XML PATH thì đổi cả cụm thành string_agg(cột, ',' ORDER BY ...). Dùng riêng thì đổi thành overlay(...)." }
+  - { match: "FOR XML", level: MANUAL, advice: "Đổi cả cụm STUFF ... FOR XML PATH('') thành string_agg(cột, ',')." }
+  - { match: "IIF (", level: MANUAL, advice: "Dùng CASE WHEN ... THEN ... ELSE ... END." }
+  - { match: "ISNUMERIC (", level: MANUAL, advice: "Dùng biểu thức chính quy: x ~ '^-?[0-9]+(\\.[0-9]+)?$'." }
+  - { match: "OPENJSON (", level: MANUAL, advice: "Mảng JSON: jsonb_array_elements(cột::jsonb) AS j(value). Có WITH (cột kiểu đường_dẫn): JSON_TABLE(...). OPENJSON nhận cả object lẫn mảng, jsonb_array_elements chỉ nhận mảng." }
+  - { match: "JSON_QUERY (", level: MANUAL, advice: "PostgreSQL 17+ có JSON_QUERY nhưng nhận và trả jsonb: thêm ::jsonb cho cột." }
+  - { match: "JSON_MODIFY (", level: MANUAL, advice: "Dùng jsonb_set(...)." }
+  - { match: "TRY_CONVERT (", level: MANUAL, advice: "PostgreSQL không có. Kiểm tra định dạng bằng biểu thức chính quy trước khi CAST." }
+  - { match: "PIVOT (", level: MANUAL, advice: "Dùng sum(...) FILTER (WHERE ...) cho từng cột." }
+  - { match: "UNPIVOT (", level: MANUAL, advice: "Dùng CROSS JOIN LATERAL (VALUES ...)." }
+  - { match: "SCOPE_IDENTITY (", level: MANUAL, advice: "Dùng INSERT ... RETURNING id." }
+  - { match: "@@IDENTITY", level: MANUAL, advice: "Dùng INSERT ... RETURNING id." }
+  - { match: "@@ROWCOUNT", level: MANUAL, advice: "Dùng số dòng mà JDBC trả về." }
+  - { match: "OPTION (", level: MANUAL, advice: "Gợi ý tối ưu của SQL Server, bỏ đi." }
+  - { match: "EXEC", level: MANUAL, advice: "Gọi store: viết lại thành hàm PostgreSQL hoặc code Java." }
+  - { match: "OUTPUT", level: MANUAL, advice: "Dùng RETURNING." }
+  - { match: "MERGE", level: CHECK, advice: "PostgreSQL có MERGE, nhưng hai phiên chạy cùng lúc có thể cùng INSERT một khóa và một phiên lỗi trùng khóa. Cần chắc chắn thì dùng INSERT ... ON CONFLICT DO UPDATE." }
+  - { match: "AVG (", level: CHECK, advice: "Cột số nguyên: SQL Server trả số nguyên (bỏ phần lẻ), PostgreSQL trả số lẻ. Muốn giữ như cũ: trunc(avg(x))." }
+
+# Lines to change by hand outside the mappers. The report shows only the place, never the line (it may hold a password).
+project-lines:
+  - { files: "xml,properties,yml,yaml", regex: "MSSQLDelegate", advice: "Đổi thành org.quartz.impl.jdbcjobstore.PostgreSQLDelegate." }
+  - { files: "xml,properties,yml,yaml", regex: "SQLServerDriver", advice: "Đổi thành org.postgresql.Driver." }
+  - { files: "xml,properties,yml,yaml", regex: "jdbc:sqlserver:", advice: "Đổi thành jdbc:postgresql://<host>:5432/<db>?reWriteBatchedInserts=true." }
+  - { files: "xml", regex: "<artifactId>(mssql-jdbc|sqljdbc4?)</artifactId>", advice: "Thêm org.postgresql:postgresql; bỏ driver SQL Server khi module không còn dùng." }
+  - { files: "xml", regex: "\"dbType\"\\s+value\\s*=\\s*\"sqlserver\"", advice: "Đổi thành postgresql." }
+  - { files: "java", regex: "@(Select|Insert|Update|Delete)\\s*\\(\\s*[\"{]", advice: "SQL trong annotation: tool không sửa, chuyển tay." }
+  - { files: "java", regex: "\"[^\"]*\\bORDER BY \\(SELECT NULL\\)", advice: "Phân trang chung không có ORDER BY: trên PostgreSQL các trang có thể trùng hoặc mất dòng. Ném lỗi hoặc thêm ORDER BY khóa chính thay cho (SELECT NULL)." }
+  - { files: "java", regex: "\"[^\"]*\\bOFFSET\\b", advice: "Phân trang chung bằng OFFSET. ORDER BY phải kết thúc bằng khóa chính, nếu không các dòng trùng giá trị sẽ bị lặp hoặc mất giữa các trang. PostgreSQL vẫn đọc hết các dòng bị bỏ qua nên trang càng sâu càng chậm. Cần index đúng theo điều kiện lọc và ORDER BY; giới hạn số trang được nhảy tới, hoặc lấy trang sau theo khóa của dòng cuối (keyset)." }
+  - { files: "java", regex: "\"select count\\((1|\\*)\\) from \\(", advice: "Đếm lại toàn bộ kết quả mỗi lần lật trang. Chỉ đếm ở trang đầu, hoặc đếm có trần: select count(1) from (... limit 10001)." }
+  - { files: "java", regex: "\\.getErrorCode\\(\\)", advice: "Mã lỗi số là của SQL Server; driver PostgreSQL luôn trả 0. Dùng getSQLState(): 1222 -> 55P03 (khóa bận), 2627 và 2601 -> 23505 (trùng khóa), 1205 -> 40P01 (deadlock)." }
+  - { files: "java", regex: "\"[^\"]*(?i:\\bnolock\\b|\\bgetdate\\s*\\(|\\bselect\\s+top\\b|\\bcharindex\\s*\\()|\"[^\"]*\\b(ISNULL|isnull)\\s*\\(", advice: "Chuỗi Java có cú pháp SQL Server, sửa tay." }
+
+# Functions that keep PostgreSQL from using an index when they are put around a filtered column.
+wrapping-functions: [COALESCE, CAST, UPPER, LOWER, SUBSTRING, TRIM, TO_CHAR, DATE]
+
+# How the project marks a paged statement: the mapper method takes one object with this field, and an interceptor adds
+# OFFSET. Used to report paged statements without ORDER BY. Remove it when the project has no such interceptor.
+paged-parameter: { type: Page, field: page }
+
+# Values put in place of ${...} when a statement is rendered for the PostgreSQL check, by the last part of the name
+# (${query.page.order} uses "order"). Everything else becomes "x".
+check-substitutions:
+  order: asc
+  statusStr: "in (1)"
+
+# Words that need double quotes when used as a name in PostgreSQL.
+reserved-words: [all, analyse, analyze, and, any, array, as, asc, asymmetric, authorization, binary, both, case, cast,
+  check, collate, collation, column, concurrently, constraint, create, cross, current_catalog, current_date,
+  current_role, current_schema, current_time, current_timestamp, current_user, default, deferrable, desc, distinct, do,
+  else, end, except, "false", fetch, for, foreign, freeze, from, full, grant, group, having, ilike, in, initially, inner,
+  intersect, into, is, isnull, join, lateral, leading, left, like, limit, localtime, localtimestamp, natural, not,
+  notnull, "null", offset, "on", only, or, order, outer, overlaps, placing, primary, references, returning, right,
+  select, session_user, similar, some, symmetric, system_user, table, tablesample, then, to, trailing, "true", union,
+  unique, user, using, variadic, verbose, when, where, window, with]

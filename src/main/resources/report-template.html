@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chuyển mapper sang PostgreSQL</title>
+<style>
+  body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; margin: 0 auto; max-width: 1280px; padding: 24px; color: #1f2933; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 8px; }
+  p { margin: 0 0 12px; color: #52606d; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+  .card { border: 1px solid #d9e2ec; border-radius: 8px; padding: 12px 16px; min-width: 150px; }
+  .card b { display: block; font-size: 22px; }
+  .card span { color: #52606d; }
+  .auto b, .ok b { color: #0b7a4b; }
+  .check b { color: #a15c00; }
+  .manual b { color: #b42318; }
+  .wide { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #e4e7eb; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f5f7fa; position: sticky; top: 0; }
+  .num { text-align: right; }
+  code { font: 12px/1.5 Consolas, monospace; display: block; overflow-wrap: anywhere; }
+  .after { color: #0b7a4b; margin-top: 2px; }
+  small { color: #7b8794; }
+  input { font: inherit; padding: 6px 10px; width: 320px; max-width: 100%; border: 1px solid #cbd2d9; border-radius: 6px; }
+  summary { cursor: pointer; font-size: 17px; font-weight: 600; margin: 32px 0 8px; }
+</style>
+</head>
+<body>
+<h1>Chuyển mapper SQL Server sang PostgreSQL</h1>
+<p>{{sources}}. {{mode}}.</p>
+<div class="cards">{{cards}}</div>
+<input id="filter" type="search" placeholder="Lọc theo file, câu lệnh, nội dung" aria-label="Lọc">
+
+<h2>Sửa tay</h2>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Loại</th><th>SQL</th><th>Cách sửa</th></tr></thead><tbody>{{manual}}</tbody></table></div>
+
+<h2>PostgreSQL từ chối sau khi sửa</h2>
+<p>Gồm cả những câu đang chờ sửa tay ở trên. Một câu được tính là qua khi mọi nhánh điều kiện của nó đều nằm trong ít nhất một tổ hợp mà PostgreSQL chấp nhận. Câu không có code Java gọi thường là code chết: nên xoá thay vì sửa.</p>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Lỗi</th><th>PostgreSQL báo</th><th>Gần chỗ</th></tr></thead><tbody>{{checks}}</tbody></table></div>
+
+<h2>Dễ chậm khi dữ liệu lớn</h2>
+<p>Kết quả vẫn đúng. Câu không có code Java gọi đã được bỏ ra. Kiểm lại bằng EXPLAIN (ANALYZE) trên dữ liệu thật trước khi sửa.</p>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Loại</th><th>SQL</th><th>Vì sao và cách sửa</th></tr></thead><tbody>{{slow}}</tbody></table></div>
+
+<h2>Cột tìm bằng LIKE '%từ%'</h2>
+<p>Index thường không dùng được cho kiểu tìm này. File suggested-indexes.sql cạnh báo cáo có sẵn câu tạo index pg_trgm cho từng cột; chỉ chọn cột của bảng lớn mà người dùng hay tìm.</p>
+<div class="wide"><table><thead><tr><th>Cột</th><th class="num">Số câu</th><th>Câu lệnh</th></tr></thead><tbody>{{searched}}</tbody></table></div>
+
+<h2>Cần xem lại</h2>
+<p>Chạy được, nhưng kết quả có thể khác SQL Server.</p>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Loại</th><th>Trước / sau</th><th>Lý do</th></tr></thead><tbody>{{check}}</tbody></table></div>
+
+<h2>Ngoài mapper</h2>
+<p>Tool không sửa các file này.</p>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Cách sửa</th></tr></thead><tbody>{{project}}</tbody></table></div>
+
+<h2>Đếm theo loại</h2>
+<div class="wide"><table><thead><tr><th>Loại</th><th class="num">Tự sửa</th><th class="num">Xem lại</th><th class="num">Sửa tay</th><th class="num">Dễ chậm</th></tr></thead><tbody>{{rules}}</tbody></table></div>
+
+<details><summary>Đã tự sửa</summary>
+<div class="wide"><table><thead><tr><th>Chỗ</th><th>Loại</th><th>Trước / sau</th><th>Ghi chú</th></tr></thead><tbody>{{auto}}</tbody></table></div>
+</details>
+<script>
+  document.getElementById('filter').addEventListener('input', (event) => {
+    const wanted = event.target.value.toLowerCase();
+    document.querySelectorAll('tbody tr').forEach((row) => {
+      const place = row.cells[0].title;
+      row.hidden = !(row.textContent + place).toLowerCase().includes(wanted);
+    });
+  });
+</script>
+</body>
+</html>
