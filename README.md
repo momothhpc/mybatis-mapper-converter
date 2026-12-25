@@ -32,10 +32,29 @@ java -jar target/mapper-mssql-2-postgres.jar
 | 4 | Chọn database nguồn và đích |
 | 5 | Chọn folder làm việc và module trong đó; mỗi module có kèm số mapper, số câu và số câu gọi stored procedure |
 | 6 | Cấu hình: file `V1__tables.sql`, thư mục báo cáo, file quy tắc, bật tắt kiểm bằng PostgreSQL |
+| 7 | Đồng bộ code mới từ nhánh của database nguồn, xem mục dưới |
 
 Lựa chọn được nhớ ở `<thư mục user>/mapper-mssql-2-postgres/settings.yml`, báo cáo mặc định nằm ở `reports/` cạnh file đó.
 
 Tool từ chối sửa khi mapper sắp sửa còn thay đổi chưa commit, để luôn xem lại được bằng `git diff` và quay lại được. Chạy lại nhiều lần không sửa chồng lên nhau.
+
+## Vừa làm task trên SQL Server, vừa giữ nhánh PostgreSQL
+
+Mục 7 dùng ba nhánh:
+
+| Nhánh | Ai ghi |
+|---|---|
+| Nhánh SQL Server đang làm | Mọi người, như bình thường |
+| `postgresql-auto` | Chỉ tool: code mới nhất của nhánh trên, convert lại từ đầu |
+| `postgresql` | Nhận merge từ `postgresql-auto`; mọi chỗ sửa tay nằm ở đây |
+
+Tên nhánh và folder do người dùng chọn; bảng trên là gợi ý mặc định. Nhánh `postgresql` nằm ở folder riêng cạnh project (`git worktree`), nên folder đang làm việc không bị chuyển nhánh hay sửa file.
+
+- Đừng merge thẳng nhánh SQL Server vào `postgresql`: các câu mới lọt vào mà chưa được convert, git không báo gì.
+- Chỉ lấy phần đã commit trên máy này. Tool không fetch và không push.
+- Xung đột chỉ xảy ra ở câu vừa sửa tay vừa đổi bên SQL Server. Tool dừng lại, liệt kê file, dòng và id của câu. Gỡ trong folder riêng, `git add`, `git commit`, rồi chạy lại mục 7 để kiểm.
+- Convert lỗi giữa chừng thì các nhánh giữ nguyên như trước khi chạy.
+- Làm tiếp ở máy khác: push cả hai nhánh `postgresql` và `postgresql-auto`, sang máy kia `git fetch` rồi chạy mục 7.
 
 ## Chạy bằng lệnh
 
@@ -100,6 +119,7 @@ java -jar target/mapper-mssql-2-postgres.jar scan --source <thư mục module>
 - `src/main/resources/conversion.yml`: tên hàm, kiểu dữ liệu, `jdbcType`, các cú pháp chỉ báo cáo, hàm bọc cột, và quy ước riêng của project (`paged-parameter`, `check-substitutions`). Project khác thì chép file này ra, sửa rồi chọn ở menu 6. Bảng kiểu phải khớp `type-mapping.yml` của tool chuyển data.
 - `rule/`: mỗi lớp một loại sửa. Quy tắc chỉ thêm các đoạn sửa nhỏ trên text gốc, nên phần còn lại của file giữ nguyên từng ký tự.
 - `performance/`: `RowNumberPagingRule` chạy lượt hai, trên text đã là PostgreSQL; `SlowQueryFinder` tìm trên câu đã ghép đủ mảnh `<sql>` và bỏ câu không có code Java gọi.
+- `sync/BranchSync`: mỗi lần chạy tạo một commit trên nhánh auto, cha cuối của commit đó là commit nguồn. Đừng đổi điều này: tool dựa vào nó để biết lần trước đã lấy tới đâu.
 - `menu/`: menu console; `cli/`: lệnh cho script; cả hai gọi `run/ConversionRun`.
 - `check/PostgresChecker`: câu động được ghép theo nhiều tổ hợp điều kiện; câu tính là qua khi mọi nhánh nằm trong ít nhất một tổ hợp được chấp nhận.
 - Trên Windows dùng PostgreSQL 17 vì bản 18 nhúng crash khi khởi tạo; máy khác dùng 18.

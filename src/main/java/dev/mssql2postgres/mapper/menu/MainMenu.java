@@ -3,10 +3,14 @@ package dev.mssql2postgres.mapper.menu;
 import dev.mssql2postgres.mapper.database.DatabaseConversion;
 import dev.mssql2postgres.mapper.database.DatabaseType;
 import dev.mssql2postgres.mapper.project.GitGuard;
+import dev.mssql2postgres.mapper.project.GitRepository;
 import dev.mssql2postgres.mapper.project.ProjectModule;
 import dev.mssql2postgres.mapper.run.ConversionRun;
 import dev.mssql2postgres.mapper.run.RunOptions;
 import dev.mssql2postgres.mapper.run.RunResult;
+import dev.mssql2postgres.mapper.sync.BranchSync;
+import dev.mssql2postgres.mapper.sync.SyncPlan;
+import dev.mssql2postgres.mapper.sync.SyncResult;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
@@ -41,7 +45,7 @@ public final class MainMenu {
         try {
             while (true) {
                 showMain();
-                int choice = input.choice(6);
+                int choice = input.choice(7);
                 if (choice == 0) {
                     return;
                 }
@@ -70,6 +74,7 @@ public final class MainMenu {
         console.println("  4. Chọn database nguồn và đích");
         console.println("  5. Chọn folder làm việc");
         console.println("  6. Cấu hình");
+        console.println("  7. Đồng bộ code mới từ nhánh của database nguồn");
         console.println("  0. Thoát");
         console.println();
     }
@@ -87,7 +92,8 @@ public final class MainMenu {
                 case 3 -> openLastReport();
                 case 4 -> chooseDatabases();
                 case 5 -> chooseProject();
-                default -> configure();
+                case 6 -> configure();
+                default -> syncBranches();
             }
         } catch (MenuInput.ClosedException e) {
             throw e;
@@ -101,7 +107,7 @@ public final class MainMenu {
 
     private void scan() throws Exception {
         if (isReady()) {
-            finish(new ConversionRun(options(), console).scan());
+            finish(new ConversionRun(options(Path.of(settings.project())), console).scan());
         }
     }
 
@@ -110,7 +116,7 @@ public final class MainMenu {
             return;
         }
         Path project = Path.of(settings.project());
-        String branch = GitGuard.currentBranch(project);
+        String branch = new GitRepository(project).currentBranch();
         if (branch.isEmpty()) {
             console.println("Folder làm việc không nằm trên một nhánh git nên không quay lại được. Tool không sửa.");
             return;
@@ -122,12 +128,33 @@ public final class MainMenu {
             GitGuard.createBranch(project, newBranch);
             console.println("Đã chuyển sang nhánh " + newBranch + ".");
         }
-        RunResult result = new ConversionRun(options(), console).convert(false, this::approve);
+        RunResult result = new ConversionRun(options(project), console).convert(false, this::approve);
         console.println(
                 result.written()
                         ? "Đã ghi vào source. Xem lại bằng git diff rồi commit trước khi sửa tay."
                         : "Chưa ghi file nào.");
         finish(result);
+    }
+
+    private void syncBranches() throws Exception {
+        if (!isReady()) {
+            return;
+        }
+        Path project = Path.of(settings.project());
+        SyncMenu menu = new SyncMenu(input, console, project);
+        SyncPlan plan = menu.choose(settings.sync(), settings.from(), settings.to());
+        BranchSync sync = new BranchSync(project, plan);
+        sync.check();
+        save(settings.withSync(plan));
+        if (!menu.confirm(plan, sync.commitsLeftOut())) {
+            console.println("Chưa làm gì.");
+            return;
+        }
+        SyncResult result = sync.run(folder -> new ConversionRun(options(folder), console).rewrite());
+        menu.show(plan, result);
+        if (result.conflicts().isEmpty()) {
+            finish(new ConversionRun(options(sync.convertedProject()), console).scan());
+        }
     }
 
     private boolean approve(int fileCount) {
@@ -161,8 +188,7 @@ public final class MainMenu {
         return !settings.modules().isEmpty();
     }
 
-    private RunOptions options() {
-        Path project = Path.of(settings.project());
+    private RunOptions options(Path project) {
         return new RunOptions(
                 settings.from(),
                 settings.to(),

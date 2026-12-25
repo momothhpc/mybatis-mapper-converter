@@ -64,6 +64,26 @@ public final class ConversionRun {
         return execute(true, force, approval);
     }
 
+    /** Converts the mappers in place without a check or a report. The caller makes sure that this can be undone. */
+    public void rewrite() throws IOException {
+        DatabaseConversion.require(options.from(), options.to());
+        MapperConverter converter = new MapperConverter(ConversionConfigLoader.load(options.config()));
+        for (Path source : options.sources()) {
+            console.println("Đang convert " + source);
+            Map<Path, ConvertedMapper> converted = new LinkedHashMap<>();
+            new SourceProject(source)
+                    .mappers()
+                    .forEach((file, document) -> converted.put(file, converter.convert(document)));
+            write(converted);
+        }
+    }
+
+    private static void write(Map<Path, ConvertedMapper> mappers) throws IOException {
+        for (Path file : changedFiles(mappers)) {
+            Files.writeString(file, mappers.get(file).convertedText(), StandardCharsets.UTF_8);
+        }
+    }
+
     private RunResult execute(boolean write, boolean force, IntPredicate approval)
             throws IOException, SQLException, InterruptedException {
         DatabaseConversion.require(options.from(), options.to());
@@ -103,9 +123,7 @@ public final class ConversionRun {
         List<Path> changed = changedFiles(converted);
         boolean written = write && !changed.isEmpty() && approval.test(changed.size());
         if (written) {
-            for (Path file : changed) {
-                Files.writeString(file, converted.get(file).convertedText(), StandardCharsets.UTF_8);
-            }
+            write(converted);
         }
         List<Finding> findings = new ArrayList<>();
         converted.values().forEach(mapper -> findings.addAll(mapper.findings()));

@@ -119,13 +119,32 @@ class MainMenuTest {
     }
 
     @Test
+    void syncsABranchWithoutTouchingTheWorkingFolder() throws Exception {
+        configure();
+        git("config", "user.name", "t");
+        git("config", "user.email", "t@example.com");
+        assertThat(run("7", "", "", "", "k", "0")).contains("1. main").contains("Chưa làm gì.");
+        assertThat(run("7", "1", "", "", "c", "k", "0"))
+                .contains("Đã tạo nhánh postgresql")
+                .contains("cần sửa: 0");
+        assertThat(mapper).hasContent(MAPPER);
+        assertThat(Files.readString(project.resolve(".git/HEAD"))).contains("refs/heads/main");
+        Path converted = folder.resolve("Dự án shop-postgresql/orders/Đơn hàng/AMapper.xml");
+        assertThat(Files.readString(converted)).contains("COALESCE(a, 0)");
+
+        Files.writeString(converted, "x");
+        assertThat(run("7", "", "", "", "c", "0")).contains("còn thay đổi chưa commit");
+        assertThat(converted).hasContent("x");
+    }
+
+    @Test
     void refusesUncommittedMappersAndGoesOn() throws IOException {
         configure();
         Files.writeString(mapper, MAPPER + "\n");
         assertThat(run("2", "", "9", "0"))
                 .contains("chưa commit")
                 .contains("orders/Đơn hàng/AMapper.xml")
-                .contains("Nhập một số từ 0 đến 6.");
+                .contains("Nhập một số từ 0 đến 7.");
         assertThat(mapper).hasContent(MAPPER);
     }
 }
